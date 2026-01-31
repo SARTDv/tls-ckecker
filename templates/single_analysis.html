@@ -1,0 +1,131 @@
+{{define "content"}}
+<div class="max-w-4xl mx-auto" x-data="{ 
+    domain: '', 
+    loading: false, 
+    result: null,
+    error: null,
+    
+    async analyzeDomain() {
+        if (!this.domain.trim()) return;
+        
+        this.loading = true;
+        this.result = null;
+        this.error = null;
+
+        try {
+            const response = await fetch('/api/analyze', { 
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ domain: this.domain.trim() })
+            });
+            
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || `Error ${response.status}: Fallo en el analisis`);
+            }
+            
+            this.result = this.formatResponse(data);
+            this.loading = false;
+            
+        } catch (err) {
+            console.error('Error final detectado:', err);
+            this.error = 'Error detectado, puede encontrar mas informacion en consola';
+            this.loading = false;
+        } finally {
+            this.$nextTick(() => lucide.createIcons());
+        }
+    },
+    
+    formatResponse(data) {
+        return {
+            host: data.host,
+            port: data.port || 443,
+            protocol: data.protocol || 'https',
+            status: data.status || 'READY',
+            endpoints: data.endpoints?.map(endpoint => ({
+                ipAddress: endpoint.ipAddress,
+                grade: endpoint.grade,
+                hasWarnings: endpoint.hasWarnings,
+                details: {
+                    protocols: endpoint.details.protocols || [],
+                    key: endpoint.details.key || { size: 0, alg: '', strength: 0 },
+                    cert: endpoint.details.cert || { subject: '', commonNames: [], altNames: [], issues: 0 },
+                    forwardSecrecy: endpoint.details.forwardSecrecy || 0,
+                    heartbleed: endpoint.details.heartbleed || false,
+                    poodle: endpoint.details.poodle || false,
+                    freak: endpoint.details.freak || false,
+                    logjam: endpoint.details.logjam || false,
+                    hstsPolicy: endpoint.details.hstsPolicy || { status: '', maxAge: 0 }
+                }
+            })) || []
+        };
+    },
+    
+    clearForm() {
+        this.domain = '';
+        this.result = null;
+        this.error = null;
+    }
+}">
+    <div class="mb-8">
+        <h2 class="text-3xl font-bold mb-4 text-center">Analisis de seguridad de dominio</h2>
+        <p class="text-center text-gray-600 dark:text-gray-400 mb-6">
+            Digite un dominio para anaizar la seguridad de su SSL/TLS 
+        </p>
+
+        <form @submit.prevent="analyzeDomain" class="flex flex-col sm:flex-row gap-3">
+            <div class="flex-1">
+                <input
+                    type="text"
+                    x-model="domain"
+                    placeholder="Ingresa dominio (ej: example.com)"
+                    class="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 bg-white dark:bg-gray-800"
+                    :disabled="loading"
+                    :class="{ 'border-red-500': error }"
+                />
+                <template x-if="error">
+                    <p class="mt-2 text-sm text-red-500 flex items-center gap-2">
+                        <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                        <span x-text="error"></span>
+                    </p>
+                </template>
+            </div>
+            <div class="flex gap-2">
+                <button
+                    type="submit"
+                    :disabled="loading || !domain.trim()"
+                    class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                >
+                    <template x-if="loading">
+                        <span class="flex items-center gap-2">
+                            <i data-lucide="loader-2" class="animate-spin w-5 h-5"></i> Analizando
+                        </span>
+                    </template>
+                    <template x-if="!loading">
+                        <span class="flex items-center gap-2">
+                            <i data-lucide="search" class="w-5 h-5"></i> Analizar
+                        </span>
+                    </template>
+                </button>
+                
+                <template x-if="result">
+                    <button
+                        @click="clearForm"
+                        type="button"
+                        class="px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center gap-2"
+                    >
+                        <i data-lucide="plus" class="w-5 h-5"></i> Nuevo
+                    </button>
+                </template>
+            </div>
+        </form>
+    </div>
+
+    <template x-if="result">
+        <div id="results-container">
+            {{template "security_results" .}}
+        </div>
+    </template>
+</div>
+{{end}}
